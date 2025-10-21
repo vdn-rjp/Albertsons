@@ -1,0 +1,116 @@
+﻿Software Design Specification: MEC030 - Merchandising General Information
+Document Version: 2.0
+Date: 2023-10-27
+Author: AI System Analyst
+Based on Source Code Version: 082 (dated 05/19/2020)
+1. Introduction
+1.1. Program Identification
+Program ID: MEC030
+Program Title: Merchandising F/M - General Information
+CICS Transaction ID: ME05
+BMS Mapset/Map: MEM030 / MEC030A
+1.2. Purpose and Scope
+This document provides a detailed technical specification for the CICS/DB2 program MEC030. The program's primary function is to serve as the central hub for displaying and maintaining general corporate-level information for an item within the Merchandising system. It is a critical component for both new item creation and ongoing maintenance of core item attributes.
+Key Responsibilities:
+New Item Setup: Acts as the primary data entry screen for corporate-level attributes when a new item is being created via feeder programs (e.g., MEC120, MEC125, MEC130).
+Item Maintenance: Allows authorized users to modify general descriptive, classification, vendor, tax, and other corporate-level data. The primary table of focus is ITMCDS (Item Corporate Descriptive Table).
+Data Integrity and Rippling: Enforces business rules and ensures that changes made at the corporate level are "rippled" down to all affected downstream tables (e.g., warehouse, retail, pricing, pending ads) to maintain system-wide data consistency.
+Navigation Hub: Provides a central point from which users can navigate to more specialized item maintenance screens via an extensive set of Program Function (PF) keys.
+This specification is intended to be a comprehensive guide for developers undertaking a code conversion or modernization project.
+1.3. Key Business Entities Managed
+Corporate Item Code (CIC)
+Universal Product Code (UPC)
+Standard Merchandising Information Code (SMIC) / Product Class Code (PCC)
+Buying Common Codes & Common Retail Codes (CRC)
+Item Descriptions (Merchandising, Warehouse, Retail/Sign, Internet)
+Item Status and Flags (Valid, Discontinued, Seasonal, Organic, etc.)
+Vendor and Sourcing Information
+Taxability (GST/HST/PST)
+2. Functional Requirements
+2.1. Screen Layout: MEC030A - Detailed Field Specification
+The program utilizes a single screen, MEC030A, to display and capture item information.
+Field Label	DB Name	Data Source	I/O/P	Description & Business Rules
+Corp cd	TPO-CORPCD	ITMCDS.CORP_ITEM_CD	O	The 8-digit Corporate Item Code. This is the primary key for the screen.
+UPC - CC	TPO-SYSTEM, TPO-MANUF, TPO-CONSU, TPO-CHECK	ITMXRF	O	The primary UPC associated with the item and its check digit.
+SMIC Desc	TPO-SMICDESC	MEPRDCL2.CLSIFICATION_DESC	O	Description for the item's SMIC Group and Category.
+SMIC - Group, Cat, Class, SClass, SSClass	TPO-SMICGRP, etc.	ITMCDS.GROUP_CD, etc.	I/O	5-level SMIC hierarchy. For US users, Group/Category are protected if a change is pending. For Canadian users, all levels are updateable. Validated against MEPRDCL2.
+Merch Desc	TPO-DESC	ITMCDS.DESC_ITEM	I/O	40-char primary description. Required. Cannot contain only spaces/commas.
+Whse Desc	TPO-DESC2	SSITMDSW.WHSE_ITEM_DESC	I/O	30-char warehouse description.
+Sign/Scale Desc	TPO-DESC3	SSITMDSR.RTL_ITEM_DESC	I/O	64-char description for signs/scales. Validated to prevent word-wrapping truncation.
+Internet Desc	TPO-LONGDESC	SSITMDSR.INTERNET_ITEM_DESC	I/O	75-char description for e-commerce.
+Pack	TPO-WHSPACK	ITMCDS.PACK_WHSE	I/O	Warehouse pack size. Must be a whole number.
+Desc Size	TPO-SIZE	ITMCDS.SIZE	I/O	10-char descriptive size (e.g., "12 OZ"). Required.
+Num Size / UOM	TPO-SIZENUM, TPO-SIZEUOM	ITMCDS.SIZE_NUM, ITMCDS.SIZE_UOM	I/O	Numeric size and its Unit of Measure. Required. UOM validated against COUOMCDS.
+Corp Status	TPO-STATUS	ITMCDS.STATUS_CORP	I/O	Valid values: 'V', 'D', 'S', 'N'. Cannot be blank for existing items.
+Item Usage / Type	TPO-ITEMUSAG, TPO-USAGTYPE	ITMCDS.ITEM_USAGE_IND, ITMCDS.ITEM_USAGE_TYPE	I/O	Defines item purpose. Valid types depend on usage (e.g., if Usage='R', Type must be 'C', 'R', or 'S').
+Display Item Flag	TPO-DSPGRPFL	ITMCDS.DISP_FLAG	I/O	'Y' or 'N'. Cannot be changed from 'Y' to 'N'. Cannot be 'Y' if a Common Retail Code exists.
+Vendor Order Code	TPO-VND...	ITMCDS.VEN_UPC...	I/O	12-digit vendor code. Check digit is auto-calculated. Validated for uniqueness for iTrade items.
+Vendor Conv	TPO-VNDCONV	ITMCDS.VEND_CONV_FCTR	I/O	Vendor conversion factor. Cannot be > 1 for DSD items.
+Common Code	TPO-COMMONCD	ITMCDS.COMMON_CD	I/O	5-digit Buying Common Code. Validated against ITMCCG.
+Common Retail Code	TPO-CMRTLCD	ITMCDS.COMMON_RETAIL_CODE	I/O	5-digit Retail Common Code. Validated for consistency across items.
+Item Type	TPO-ITEMTYPE	ITMCDS.ITEM_TYPE_CD	I/O	3-digit item type. Validated against SMITMTYP based on product group. Protected for US non-CMIS users.
+Brand Code	TPO-BRANDCD	ITMCDS.BRAND_CD	I/O	5-digit brand code. Required. Validated against SMBRNDCD.
+GST/HST	TPO-GSTIND	ITMCDS.GST_IND	I/O	(Canada) Tax indicator. Valid values: 'T', 'B', 'E', 'Q'.
+Provincial Tax	TPO-TAX...	ITMCDS.TAX_CD	I/O	(Canada) 12 provincial tax fields. Validated against COTAX for HST combinations.
+2.2. Function Keys (PF Keys) - Detailed Logic
+Key	Function	Pre-conditions	Detailed Action/Logic
+PF2	Nutritional Info	Item is not new. NUTRI_ENVIR_IND must be 'N'.	Transfers to MEC280, passing the CIC and UPC as keys.
+PF3	Exit/Return	None.	Returns to the calling program (identified in XF-CALLING-PROGRAM) or the main menu.
+PF6	Corp Code Change	User must have ME.CORPCD.CHG.MRG security. Item cannot have a pending merge.	1. Validates the new PCC/SMIC entered by the user. 2. Generates the next available CIC within the new classification. 3. Creates a new record in ITMCHG to track the change. 4. Updates the current item's CODE_CHANGED flag to 'Y'. 5. For US items, this change ripples to all related UPCs.
+PF7	Corp Code Merge	User must have ME.CORPCD.CHG.MRG security. Target item must be valid and compatible.	1. Validates the target CIC for compatibility (pack size, vendor conv factor, etc.). 2. Checks for duplicate distribution centers or conflicting UPCs. 3. Creates a record in ITMCHG with CHG_MRG_ITEM_SW = 'M'. 4. Updates the source item's CODE_CHANGED flag to 'Y'.
+PF9	Setup Dist Cntrs	User must have corporate buyer security.	Transfers to MEC140 to allow setup of new distribution centers for the item.
+PF12	Cancel	None.	1. Aborts all changes made on the screen. 2. Crucially, if STATUS_CORP = 'N', it performs a DELETE from ITMCDS and ITMXRF to clean up the aborted new item setup. 3. Returns to the calling program.
+PF19	CSC Maint	Item must be a retail item.	Transfers to MEC032 (Assign CSC) or MEC034 (Lookup CSC) based on whether a CSC already exists for the item's UPCs.
+PF23	Cancel Change/Merge	An item change or merge must be pending (ITMCHG record exists). User must have security.	1. If 'C' is entered, it deletes the corresponding 'C' record from ITMCHG and resets the CODE_CHANGED flag on ITMCDS. 2. If 'M' is entered, it deletes the corresponding 'M' record from ITMCHG and resets the flag. 3. This is blocked if the change/merge has already been partially processed by downstream systems.
+PF24	Copy Item	Item status must be 'N' (New).	1. Reads all data for the CIC entered in the PF24 field. 2. Copies most descriptive, classification, and attribute fields to the current new item's screen variables. 3. Excludes specific fields like Buyer Number and COOL-related fields.
+2.3. Core Business Logic and Processes
+This is the most complex part of the program. A change to a single field can trigger a cascade of updates.
+Source Field Changed	Triggered Action / Ripple Effect
+COMMON_CD	1. Updates COMMON_CD on all related ITMWDS records. 2. Updates COMMON_CD on all related ITMURX records. 3. Updates COMMON_CD on pending ad (PENADI) and price (PENPRC) records. 4. Updates COMMON_CD on competitor pricing (SMCMPPRC) records.
+STATUS_CORP to 'D'	1. Updates STATUS_UPC to 'D' on ITMXRF for all non-deleted UPCs. 2. Updates STATUS_RET to 'D' on ITMROG. 3. Updates STATUS_PR_REC to 'D' on ITMPRC. 4. Updates STATUS_DST to 'D' on ITMWDS. 5. Triggers POS flags on ITMPOS. 6. (USA) Creates 'delete' transaction on SSUSICHG.
+GST_IND	1. Updates GST_IND on ITMCDS. 2. Sets IPS-POS-CHANGE and IPS-CHANGE-GST-CD to '1' on all related ITMPOS records to trigger a download to stores.
+DESC_ITEM	1. Updates DESC_ITEM on ITMCDS. 2. If the associated ROG has SEND_DESC_LBL_SW = 'Y', it sets IPS-POS-CHANGE on ITMPOS to trigger a label data download.
+GROUP_CD, CTGRY_CD, etc. (SMIC)	1. Updates the SMIC fields on ITMCDS. 2. Recursively finds all other CICs that share any UPC with the current CIC and updates their SMIC codes to match. 3. (USA) Creates an update transaction on SSUSICHG for every affected UPC.
+When a user requests an item code change, the program must generate the next available CIC within the new PCC/SMIC.
+Calculate Range: The program calculates the valid range of CICs for the given PCC/SMIC (e.g., for PCC 12345, the range is 12345001 to 12345999).
+Find Next Available: It reads ITMCDS to find the CORP_ITEM_CD_NEXT value from the highest existing item in that range. This is an optimization to avoid scanning the entire range.
+Handle Full Range: If the highest item is at the end of the range (e.g., 12345999), or if the CORP_ITEM_CD_NEXT points to an existing item (due to a gap), the program performs a full scan by reading all ITMCDS and ITMCHG records within the range to find the first available gap.
+Error on Full: If no gap is found, an error message ("PCC FULL") is displayed.
+Buying Common Code: When a common code is assigned, the program reads ITMCCG to pull the common description, pack, and size to display on the screen. It validates that the item's pack matches the common code's pack.
+Common Retail Code (CRC):
+A CRC can only be assigned to non-displayer items.
+When a CRC is assigned or changed, the program validates that all items within that CRC group (linked by UPCs across ROGs) have a consistent PCC/SMIC.
+Changing a CRC triggers updates to SSPENPRC and SSPENADI to either set the COMMON_CD to the new CRC or zero it out if the item is being removed from a group. This is conditional on the effective date of the pending records.
+3. Data Model and Structures
+3.1. DB2 Tables Accessed (Expanded)
+Table Name	Description	Access	Detailed Purpose in Program
+ITMCDS	Item Corporate Descriptive	I/O	Primary Table. Read on entry. Updated with all changes to descriptive, classification, status, and vendor fields. Source for ripple updates.
+SSITMDSW	Warehouse Item Description	I/O	Stores the 30-character warehouse-specific description. Read on entry, updated/created on change.
+SSITMDSR	Retail/Sign Item Description	I/O	Stores the 64-char retail and 75-char internet descriptions. Read on entry, updated/created on change.
+ITMCCG	Item Common Code	I/O	Validates common codes and retrieves their standard description, pack, and size for display.
+ITMCHG	Item Codes Changed	I/O	Transaction Log. Records pending item code changes (PF6) and merges (PF7). Read to check for pending actions; written to when PF6/PF7 is used.
+ITMXRF	Item UPC Cross Reference	I/O	Links CICs to UPCs. Read to get primary UPC. Updated to change STATUS_UPC when the CIC status changes.
+FMAUDT	Merchandising F/M Audit	O	Audit Trail. A record is written for almost every field change, capturing the table, field name, old value, new value, user ID, and timestamp.
+SSUSICHG	SMATCH Update Trans	U	(USA) A transaction record is created here for any change to SMIC, description, size, or status to notify the downstream SMATCH system.
+MEPRDCL2	Product Classification	I	Validation Table. Used to validate the 5-level SMIC hierarchy and retrieve the associated retail section.
+CONATION	Country Code	I	Control Table. Read at the start of processing to determine if the logic path should be for 'USA' or 'CAN'. This is a critical control point.
+3.2. Key Working-Storage Areas
+PRX-PROGRAM-XFER-AREA: A large data structure that holds the "state" of the screen. All screen fields are moved here from the terminal input buffer (TPI- fields). It is compared against the original database values to detect changes.
+WS-IDBNAME-FIELDS: Holds the original values of key fields as read from the database. These are compared against the user's input (now in PRX- fields) to set the various WS-...-CHANGE-SW flags.
+SWITCHES Area: Contains dozens of single-character flags (PIC X) that control the program's complex conditional logic (e.g., WS-FILE-CHGD-SW, WS-COMMONCD-CHANGE-SW, WS-RIPPLE-FILE-CHG-SW).
+Internal Ripple Tables (PRX-ITMUPC-TBL, PRX-ITMRPL-TBL, PRX-UPCRPL-TBL): When a ripple update is required, these tables are populated in memory with all related items and UPCs to be processed, preventing repeated database queries in a loop.
+4. Non-Functional Requirements
+4.1. Performance
+The program uses FETCH FIRST ROW ONLY in several queries to optimize lookups where only existence is required.
+The use of in-memory tables (PRX-ITMUPC-TBL, etc.) for ripple logic is a key performance strategy to avoid repeated, expensive database scans.
+The UNION ALL clause is used instead of UNION in some queries to prevent unnecessary sorting by DB2 when checking for existence.
+4.2. Error Handling
+Field-Level Errors: Invalid fields are highlighted, and a descriptive error message is displayed at the bottom of the screen.
+Database/CICS Errors: A standard abend routine (Z-980-ABNORMAL-TERM) is invoked. It calls a system-wide error handling module (ADLAAT0/ADLAATR) to log the error details (SQLCODE, file name, key values) before terminating the transaction.
+Business Rule Violations: Specific, user-friendly error messages are retrieved from the COMSG table and displayed (e.g., "Cannot merge displayer items," "COOL Class Code invalid for Retail Section").
+5. Conversion Considerations
+State Management: The heavy reliance on dozens of single-character switches in WORKING-STORAGE to control program flow will need to be translated into a more modern state management pattern (e.g., a state machine, boolean flags in an object, or clearer procedural logic).
+Ripple Logic: The data ripple mechanism is the program's most critical and complex feature. This logic must be carefully replicated to ensure data integrity is maintained in the new system. A data-driven or event-based approach in the target architecture could be a suitable replacement.
+Country-Specific Paths: The IF PRX-USA-ITEM... ELSE... logic is pervasive. The target application should be designed with a clear strategy to handle this bifurcation, possibly through strategy patterns, configuration files, or separate business rule modules for each country.
+PF Key Functions: Each PF key's functionality represents a distinct use case. These should be mapped to specific buttons, menu items, or API endpoints in the new system. The multi-step confirmation logic (e.g., for PF6/PF7) must be preserved.
+Database Calls: The numerous U-100- paragraphs containing SQL should be analyzed and potentially consolidated into a more streamlined data access layer. The logic within the cursors (e.g., RECURSIV_SSITMXRF) is complex and must be fully understood and replicated.

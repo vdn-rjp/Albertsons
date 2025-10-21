@@ -1,0 +1,236 @@
+Software Design Specification: MEC030 - Merchandising General Information
+Document Version: 1.0
+Date: 2023-10-27
+Author: AI System Analyst
+Based on Source Code Version: 082 (dated 05/19/2020)
+1. Introduction
+1.1. Program Identification
+Program ID: MEC030
+Program Title: Merchandising F/M - General Information
+CICS Transaction ID: ME05
+BMS Mapset/Map: MEM030 / MEC030A
+1.2. Purpose and Scope
+This document provides a detailed technical specification for the CICS/DB2 program MEC030. The program's primary function is to display and maintain general corporate-level information for an item within the Merchandising system.
+It serves as a central screen for:
+New Item Setup: It is called by other programs (MEC120, MEC125, MEC130) to establish the foundational corporate data for a new item.
+Item Maintenance: It allows users with appropriate security to modify general descriptive, classification, and vendor-related data stored on the ITMCDS (Item Corporate Descriptive) table and related tables.
+Navigation Hub: It acts as a central point from which users can navigate to more specific item maintenance screens (e.g., Distribution, Retail, Nutritional Info) via Program Function (PF) keys.
+This specification is intended to guide developers in a code conversion or modernization project by detailing all screen elements, business logic, database interactions, and security considerations.
+1.3. System Environment
+Operating Environment: Mainframe (z/OS)
+Transaction Processor: CICS
+Programming Language: COBOL
+Database: DB2
+Screen Generation: Telon (using BMS maps)
+Security: RACF
+2. Functional Requirements
+2.1. Screen Layout: MEC030A - General Information
+The program utilizes a single screen, MEC030A, to display and capture item information. The screen is logically divided into several sections.
+Screen Header:
+Displays the program ID (MEC030A) and title (MERCHANDISING F/M - GENERAL INFORMATION).
+Displays the current Corporate Item Code (CIC) being viewed.
+Displays any pending item code change or merge information.
+Item Identification & Classification:
+Corp cd: (Output) The 8-digit Corporate Item Code (CIC).
+UPC - CC: (Output) The primary UPC associated with the item and its check digit.
+SMIC Desc: (Output) The description for the item's SMIC (Standard Merchandising Information Code) Group and Category.
+SMIC - Group, Cat, Class, SClass, SSClass: (Input/Output) The 5-level SMIC hierarchy. Group and Category are protected for US users but updateable for Canadian users. Lower levels are generally updateable.
+Retail Section: (Output) The retail section derived from the SMIC code.
+Production Codes (Group, Cat, Class): (Input/Output) Legacy production codes.
+Buyer: (Input/Output) The 2-digit buyer number and their name (output only).
+Descriptive Information:
+Merch Desc: (Input/Output) The 40-character primary merchandising description.
+Whse Desc: (Input/Output) The 30-character warehouse description.
+Sign/Scale Desc: (Input/Output) The 64-character description for signs and scales.
+Internet Desc: (Input/Output) The 75-character description for internet/e-commerce use.
+Pack: (Input/Output) The warehouse pack size.
+Desc Size: (Input/Output) The 10-character descriptive size (e.g., "12 OZ").
+Num Size / UOM: (Input/Output) The numeric size and its Unit of Measure.
+Inner Pack: (Input/Output) The number of individual units within a selling pack (e.g., bars of soap).
+Status and Flags:
+Corp Status: (Input/Output) The item's corporate status (V=Valid, D=Discontinued, S=Seasonal, N=New).
+Status Date: (Output) The date the status was last changed.
+New Date: (Output) The date the item was created.
+Item Usage / Usage Type: (Input/Output) Defines the item's purpose (e.g., R=Resale, E=Expense) and sub-type.
+Display Item Flag: (Input/Output) 'Y' if the item is a displayer unit.
+OTB (One-Time-Buy): (Input/Output) 'Y' if it is a one-time buy item.
+Organic: (Input/Output) 'Y' if it is an organic item.
+Healthmark Item: (Input/Output) 'Y' if it is a Healthmark item.
+Internet Item: (Output) Indicates if the item is an iTrade (internet) item.
+Best Ball: (Input/Output) Switch for "Best Ball" billing, primarily for expense items.
+Dept Bill: (Input/Output) Switch for multi-department billing.
+Vendor and Sourcing Information:
+Vendor Order Code: (Input/Output) A 12-digit vendor-specific code (Pack, Country, System, Manuf, Sales, Check Digit).
+Vendor Conv: (Input/Output) The vendor conversion factor.
+Manufacture Type: (Input/Output) The type of manufacturer (N=National, H=House Brand, etc.).
+Whse Wght / UOM: (Input/Output) The warehouse weight and its Unit of Measure.
+Transfer Charge Code: (Input/Output) Code for transfer charges.
+Tariff / Tariff Treatment: (Input/Output) Customs tariff information.
+Duty: (Output) Calculated duty rate.
+Common Code & Item Type Information:
+Common Code: (Input/Output) The 5-digit Buying Common Code.
+Common Cost Code: (Input/Output) A 1-digit code to differentiate costs within a common code group.
+Pack / Size / Desc: (Output) The pack, size, and description associated with the Common Code from the ITMCCG table.
+Item Type / Desc: (Input/Output) The 3-digit item type code and its description.
+Brand Code / Desc: (Input/Output) The 5-digit brand code and its name.
+Common Retail Code (CRC): (Input/Output) The 5-digit retail common code.
+Tax Information (Canada-Specific):
+GST/HST: (Input/Output) The Goods and Services Tax / Harmonized Sales Tax indicator.
+Provincial Tax Codes: (Input/Output) A series of fields for each province's sales tax code (BC, AB, SK, etc.).
+Restricted Drug: (Input/Output) A series of fields for each province's restricted drug status.
+Local Prod: (Input/Output) A series of fields for each province's local product status.
+COOL (Country of Origin Labeling) & Bio-Terrorism Information:
+COOL Itm Ind: (Input/Output) COOL item indicator (Y/N/P).
+COOL Class Cd: (Input/Output) The COOL class code.
+SCALE Pretext Ind: (Input/Output) Indicator for COOL scale label pretext.
+BIO Ind: (Input/Output) Bio-terrorism item indicator.
+Fast-Tracking / Special Packaging Information:
+Spec Pkg: (Input/Output) Item Special Packaging Type Code.
+Pack Type: (Input/Output) Store Receiving Pack Type Code.
+Seasonal: (Input/Output) Seasonal Item Type Code.
+Ethnic: (Input/Output) Ethnic Item Type Code.
+Function Key Line:
+Displays available PF keys and input fields for specific functions (e.g., Corpcd Chg, Corpcd Mrg, Copy Item).
+2.2. Function Keys (PF Keys)
+The program's navigation and special functions are driven by PF keys.
+Key	Program Transfer	Description
+CLEAR	N/A	Ends the CICS session.
+ENTER	N/A	Submits the screen for processing and validation.
+PF2	MEC280	Transfers to the Nutritional Information screen if the Nutri/Enviro indicator is 'N'.
+PF3	Varies	Returns to the next highest level program or menu.
+PF4	MEC055	Displays Distribution Centers and ROGs for the current item.
+PF5	MEC035	Displays all Distribution Centers for the current item.
+PF6	N/A	Corporate Item Code Change. Prompts for a new PCC/SMIC to re-classify the item.
+PF7	N/A	Corporate Item Code Merge. Prompts for a target CIC to merge the current item into.
+PF8	MEC520	Transfers to the Jurisdictional File Maintenance screen.
+PF9	MEC140	Setup Distribution Centers. Allows corporate buyers to set up new distribution centers for the item.
+PF10	MEC040	Transfers to the Distribution Center Information screen. Requires a DST CNTR to be entered.
+PF11	MEC060	Transfers to the Retail Information screen. Requires a ROG to be entered.
+PF12	N/A	Cancel. Aborts current changes. If the item status is 'N' (New), it deletes the ITMCDS and ITMXRF records.
+PF13	MEC050	Transfers to the Independent Information screen.
+PF14	MEC281	Transfers to the Environmental F/M program if the Nutri/Enviro indicator is 'E'.
+PF15	Varies	Transfers to the main Merchandising menu.
+PF16	MEC220	Transfers to the Common Codes maintenance screen.
+PF17	MEC070	Transfers to the Multiple UPCs screen.
+PF18	MEC100	Transfers to the Display Group Items screen.
+PF19	MEC032/MEC034	CSC Maintenance. Transfers to assign a Case Stack Code (CSC) or to perform a CSC lookup.
+PF20	SMC020/SMC030	Brand/Item Type Search. Transfers to Brand Name Search (if 'B' is entered) or Item Type Search (if 'I' is entered).
+PF21	N/A	Assign Display LAC. Assigns a Locally Assigned Code (LAC) UPC to a displayer item.
+PF22	WMC400/MEC033	Transfers to CO-OP Rate Maintenance or iTrade Maintenance depending on item type.
+PF23	N/A	Cancel Merge/Change. Cancels a pending item code merge (if 'M' is entered) or change (if 'C' is entered).
+PF24	N/A	Copy Item. Copies information from an existing item to a new item being set up.
+2.3. Core Business Logic and Validations
+When setting up a new item, if a UPC is provided that already exists for another item, the program automatically copies key descriptive and classification data from the existing item to ensure consistency.
+The Buyer Number is not copied during a PF24 (Copy) function.
+For Canadian items, Provincial Sales Tax (PST) codes default to 'B' (Basic Grocery) for non-VAT provinces or to the GST indicator for VAT provinces.
+If a new item is created and the user presses PF12 (Cancel), the newly created records in ITMCDS and ITMXRF are deleted to prevent orphaned data.
+A change to a corporate-level field in MEC030 triggers a "ripple" update to numerous other tables to maintain data integrity across the system.
+Common Code Change: Affects ITMCDS, ITMWDS, PENADI, ITMXRF, ITMPRC, PENPRC, SMCMPPRC.
+GST Indicator Change: Affects ITMCDS and triggers a flag in ITMPOS (IPS-POS-CHANGE).
+Corporate Status Change:
+Changing to 'D' (Discontinued) updates the status on ITMXRF (for non-deleted UPCs), ITMROG, ITMPRC, and ITMPOS. It is only allowed if all warehouse (ITMWDS) records for the item are also 'D'.
+Changing from 'D' to 'V' (Valid) resets the status on ITMXRF.
+Changes between 'D' and 'S' (Seasonal) have special handling to prevent re-updating POS and pricing tables.
+SMIC Code Change: Ripples to all items sharing the same UPC (recursively). For US items, this triggers a transaction to the SSUSICHG table for downstream systems.
+Warehouse Weight/UOM Change: Ripples to ITMWDS unless the warehouse has a specific override (WMFACOPT.WHSE-WGHT-UPD-IND = 'Y').
+Vendor Conversion Factor / Vendor Order Code Change: Updates the SSITMVPL table.
+The program's behavior changes significantly based on the item's country, determined by reading the CONATION table.
+Canada:
+Uses Product Class Code (PCC) for classification.
+Manages GST/HST and Provincial Sales Tax (PST) fields.
+Item Type and Brand Code are key editable fields.
+Writes to SSCOPCHG for item history for the SCOP system.
+USA:
+Uses the 5-level SMIC hierarchy for classification.
+Tax fields are generally hidden or not applicable.
+Item Type is protected for non-CMIS users.
+Writes to SSUSICHG for SMATCH system updates when key descriptive or classification data changes.
+Descriptions (Merch, Whse, etc.): Must contain more than just spaces and commas. Special characters are restricted.
+Common Code: Must be numeric. If changed to zero, the Common Cost Code must also be zero. A common code description cannot be entered for a non-common-coded item.
+Vendor Conversion Factor: Cannot be greater than 1 if the item is a DSD (Direct Store Delivery) item.
+Item Usage: Changing from 'R' (Resale) to 'S' (Store Use) or 'C' (Case) is blocked if warehouse or DSD records exist. Changing to 'Q' (Coupon) requires a System 4 UPC to exist.
+Common Retail Code (CRC): Cannot be assigned to a Displayer item. Items in the same CRC must have the same PCC/SMIC.
+COOL Class Code: Must be valid for the item's retail section.
+3. Data Structures and Database Interaction
+3.1. DB2 Tables Accessed
+The program interacts with a large number of DB2 tables.
+Table Name	Description	Access	Purpose in Program
+ITMCDS	Item Corporate Descriptive	I/O	Primary Table. Holds core item data displayed on the screen. Read on entry, updated on change.
+SSITMCDS	Item Description Table	I/O	Holds alternate item descriptions (Warehouse, Retail/Sign, Internet).
+ITMCCG	Item Common Code	I/O	Holds descriptions and attributes for Common Codes.
+ITMCHG	Item Codes Changed	I/O	Tracks pending and historical item code changes and merges.
+ITMXRF	Item UPC Cross Reference	I/O	Links Corporate Item Codes to their UPCs. Status is updated on CIC status change.
+ITMURX	Item UPC ROG Cross Ref	U	Links UPCs to Retail Ordering Groups (ROGs). Status and common codes are updated.
+ITMPOS	Item Point of Sale	U	Holds POS flags. Updated when tax codes, descriptions, or status change.
+ITMPRC	Item Price	U	Holds pricing information. Status is updated on CIC status change.
+ITMROG	Item Retail Ordering Group	U	Holds item attributes at the ROG level. Status is updated on CIC status change.
+ITMWDS	Item Warehouse Descriptive	U	Holds item attributes at the warehouse level. Updated by ripples from corporate changes.
+PENADI	Pending Ad Item	U	Updates common code for pending ad items.
+PENPRC	Pending Item Price	U	Updates common code for pending price changes.
+FMAUDT	Merchandising F/M Audit	O	Audit Trail. Records are written for almost all significant field changes.
+SSCOPCHG	Item Trans History (SCOP)	I	(Canada) Tracks changes for the SCOP system.
+SSUSICHG	SMATCH Update Trans	U	(USA) Tracks changes for the SMATCH system.
+MEPRDCL2	Product Classification	I	Validates SMIC codes.
+SMITMTYP	Item Type	I	Validates Item Type codes.
+SMBRNDCD	Brand Code and Name	I	Validates Brand Codes and retrieves brand names.
+COTAX	Provincial Sales Tax	I	Provides information on provincial tax systems (VAT vs. non-VAT).
+CONATION	Country Code	I	Determines if the item is a US or Canadian item.
+COROGTAB	Common ROG Table	I	Provides details about Retail Ordering Groups.
+CODSTTAB	Common Dist. Centre	I	Provides details about Distribution Centers.
+...and others	(See source)	I/O/U	Various other tables for validation, defaults, and lookups.
+3.2. JCL / Internal Tables
+PLCTBL: Package Lookup Code Table (loaded from JCL).
+TCATBL: Transfer Charge Code Table (loaded from JCL).
+RACLAS: RACF Security Table (loaded from JCL).
+3.3. Key Working-Storage Flags and Switches
+The program's logic is heavily driven by switches set during processing.
+WS-FILE-CHGD-SW: Master switch indicating if any field has changed and a database update is required.
+WS-COMMONCD-CHANGE-SW: Set to 'Y' when the Common Code or Common Cost Code is changed.
+WS-STATUS-CHANGE-SW: Set to 'Y' when the Corporate Status is changed.
+WS-RIPPLE-FILE-CHG-SW: Set to 'Y' to trigger the ripple-update logic for fields that affect multiple tables.
+PRX-USA-ITEM / PRX-CAN-ITEM: Conditions set based on the CONATION table read, controlling country-specific logic paths.
+PRX-CONFIRM-PFK6-SW / PRX-CONFIRM-PFK7-SW: Manages the two-step confirmation process for item changes and merges.
+4. Program Flow and Structure
+MEC030 follows a standard Telon-generated CICS program structure.
+Initialization (MAIN-LINE, Q-100-CICS-INIT):
+On first entry, security is checked via RACF.
+The program determines if it's a fresh entry or a return from another program (e.g., a help screen or a hold session).
+Default values and user-specific settings are loaded.
+The country of operation (US/Canada) is determined from CONATION.
+Output Processing (MAIN-OUTPUT, A-100-OUTPUT-INIT):
+The primary key (Corporate Item Code) is used to read ITMCDS and related tables (ITMPCD, ITMXRF, etc.).
+The program checks for pending item code changes/merges in ITMCHG and displays a message if found.
+If it's a new item setup, it may copy data from an existing item with the same UPC.
+All data is moved from DB2 DCLGENs and working storage to the screen buffer (TPO- fields).
+Field attributes (protected, unprotected, highlighted) are set based on user security and item status.
+The screen is sent to the terminal (C-200-TERMIO-WRITE).
+Input Processing (MAIN-INPUT):
+The program receives the map from the terminal (C-100-TERMIO-READ).
+PF Key Check (P-100-PFKEYS): The program first checks which key was pressed. Special functions (Help, Cancel, Transfer) are handled immediately.
+Field Edits (E-100-INPUT-EDITS): Basic edits are performed on each input field (e.g., numeric checks, required field checks).
+Consistency Edits (X-100-CONSIS-EDITS): Complex business rules and cross-field validations are performed. This is where most of the validation logic resides (e.g., checking if a status change is valid, validating a new common code against its pack/size).
+Termination/Update (H-100-INPUT-TERM): If all edits pass, this section prepares and executes the database updates. It sets all the necessary flags (WS-FILE-CHGD-SW, etc.) and calls the UPDATE or INSERT SQL statements. This section also orchestrates the data ripple logic.
+Program Transfer (C-300-TERMIO-XFER):
+After processing, if a PF key initiated a transfer to another program, the NEXT-PROGRAM-NAME is set, and an EXEC CICS XCTL is performed.
+If processing is complete, an EXEC CICS RETURN is issued, either returning to the calling menu or ending the transaction.
+5. Security
+Program Level: Access to the MEC030 program (transaction ME05) is controlled by RACF.
+Field/Function Level: Finer-grained security is implemented for specific functions and fields using RACF resource checks. Key protected resources include:
+ME.CORPCD.CHG.MRG: Controls the ability to use PF6 (Change) and PF7 (Merge).
+MEBUYER.<buyer_id>: Controls access based on the buyer number. A user must have access to the buyer to modify most fields.
+ME.AVG.SALES, ME.COOP.INFO: Controls visibility and update capability for average sales and co-op information.
+ME.PACK.WHSE, ME.VND.CONV: Controls the ability to change warehouse pack and vendor conversion factor for existing items.
+ME.SMIC, ME.ITM.TYP: Controls the ability to update SMIC and Item Type information.
+6. Glossary
+CIC: Corporate Item Code. The primary 8-digit identifier for an item.
+PCC: Product Class Code. A 5-digit classification code used primarily in Canada.
+SMIC: Standard Merchandising Information Code. A 5-level hierarchical classification used primarily in the US.
+UPC: Universal Product Code.
+ROG: Retail Ordering Group. A logical grouping of stores for ordering and pricing.
+DST: Distribution Center.
+DSD: Direct Store Delivery.
+LAC: Locally Assigned Code. An internal, non-standard UPC.
+CRC: Common Retail Code. A code to group items for retail pricing purposes.
+COOL: Country of Origin Labeling.
+HACCP: Hazard Analysis and Critical Control Points.
+CSC: Case Stack Code.

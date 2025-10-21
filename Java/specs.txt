@@ -1,0 +1,177 @@
+Functional Specification Document: MEC030 - Merchandising F/M - General Information
+Document Version: 1.0
+Date: October 26, 2023
+Author: System Analysis AI
+Source: Reverse-engineered from MEC030 COBOL Source Code (Version 82, dated 05/19/2020)
+1. Program Overview
+1.1. Purpose
+The MEC030 program serves as a central hub for managing core item information within the Safeway Merchandising System. Its primary functions are:
+New Item Setup: To display a general information screen (MEC030A) used to create a new Corporate Item Code (CIC).
+Item Maintenance: To maintain and update general, descriptive, and classification information for existing items.
+This program is a critical component of the item lifecycle and interacts with a large number of database tables to ensure data integrity and consistency across the merchandising ecosystem.
+1.2. Invocation
+MEC030 can be accessed from several points within the application, indicating its central role:
+From item setup programs (MEC120, MEC125, MEC130) when a new item is being created.
+From its own data entry panel (MEC029).
+From various other merchandising programs via a dedicated Program Function (PF) key, allowing users to quickly view or edit an item's general information.
+2. Core Functionality
+2.1. New Item Setup
+When setting up a new item, MEC030 provides the following capabilities:
+Automatic Item Code Assignment: The program automatically assigns the next available Corporate Item Code based on the Product Class Code (PCC) or SMIC Group/Category by utilizing the CORP_ITEM_CD_NEXT field in the SSITMCDS table. This ensures unique item code generation and prevents collisions.
+Copy Functionality (PF24): Users can copy all relevant information from an existing item to a new item by pressing PF24 and entering the source item's Corporate Item Code.
+Exclusions: The Buyer Number is explicitly excluded from the copy function to ensure new items are assigned to the correct current buyer. COOL and HACCP fields are also not copied.
+Defaulting: For new Canadian items, Provincial Sales Tax (PST) codes default to 'B' (Basic Grocery) for non-VAT provinces and to the GST indicator for VAT provinces.
+Cancellation (PF12/PF3): If a user cancels the creation of a new item, the program performs a clean-up by deleting the newly created records from the SSITMCDS and SSITMXRF tables to prevent orphaned data.
+2.2. Item Maintenance
+For existing items, the program allows for the modification of a wide range of attributes. Changes made in MEC030 often trigger "ripple" updates to other tables to maintain data integrity.
+Corporate Status Changes:
+Users can change the item's corporate status (e.g., 'V' for Valid, 'D' for Discontinued, 'S' for Seasonal).
+Validation: Changing the status to 'D' is prohibited if any associated warehouse (ITMWDS) records have a status other than 'D'.
+Rippling: A status change to 'D' (Discontinued) ripples this status to associated records in ITMROG, ITMPRC, ITMPOS, and ITMXRF (UPC Cross-Reference). A change from 'D' to 'V' (Valid) reactivates these records.
+Common Code / Common Cost Code Maintenance:
+Users can assign or change an item's Common Code and Common Cost Code.
+Validation: A Common Cost Code is required if a Common Code is entered. Changing the Common Code to zero requires the Common Cost Code to also be zero.
+Rippling: Changes to the Common Code are rippled to numerous tables, including ITMCDS, ITMWDS, PENADI (Pending Ad), PENPRC (Pending Price), ITMURX, and SMCMPPRC (Competitor Price).
+S.M.A.R.T. (Strategic Merchandising and Retail Technology) Fields:
+Brand Code: A required field. Users can use PF20 to search for brand codes via program SMC020.
+Item Type: Users can use PF20 to search for item types via program SMC030. The program validates that the item type is valid for the item's product group. Changes can be optionally rippled to all items sharing the same Common Code.
+SMIC (Safeway Merchandising Information Code) Maintenance:
+Users can maintain all five levels of the SMIC hierarchy (Group, Category, Class, Sub-Class, Sub-Sub-Class).
+For US items, changes to these fields trigger an update to the SSUSICHG table for integration with the SMATCH system.
+Tax Information (GST/PST):
+Users can maintain the Goods and Services Tax (GST/HST) indicator and Provincial Sales Tax (PST) codes.
+Changes to these fields trigger an update flag (IPS-POS-CHANGE) in the ITMPOS table to ensure the information is downloaded to Point-of-Sale systems.
+Vendor Order Code (VOC):
+The program validates the VOC's check digit.
+For iTrade (internet) items, the VOC must be unique and cannot be zeroed out.
+Descriptive and Physical Attributes:
+Descriptions: Merchandising, Warehouse, Sign/Scale, and Internet descriptions can be maintained.
+Dimensions: Item height, width, depth, and weight can be maintained.
+Pack Sizes: Warehouse Pack, Inner Pack, and Vendor Conversion Factor can be maintained, subject to security clearance.
+COOL (Country of Origin Labeling) and Bioterrorism Fields:
+Users can maintain the COOL Item Indicator, COOL Class Code, COOL Scale Label Pretext, and Bio-Terrorism Item Indicator.
+Validation: The COOL Class Code is validated against the item's retail section.
+Fast Track Initiative Fields:
+The program supports maintenance for new item attributes such as Special Packaging Type, Seasonal Type, Store Receiving Pack Type, One-Time-Buy switch, Organic switch, and Ethnic Type.
+2.3. Corporate Item Code Management
+Change Corporate Item Code (PF6):
+Allows a user to move an item to a new Product Class Code (PCC) or SMIC.
+This is a recursive function: all other Corporate Item Codes that share a UPC with the current item are also changed to the new PCC/SMIC to maintain consistency.
+Merge Corporate Item Code (PF7):
+Allows a user to merge the current item into another existing, valid Corporate Item Code.
+Validation: The program performs numerous checks to ensure a merge is valid. The target item must not be discontinued, and key attributes must match, including:
+Vendor Conversion Factor
+COOL Indicator, Class Code, and Scale Pretext
+HACCP Code
+Warehouse Consignment Indicator
+The merge is prohibited if it would result in duplicate distribution center records or conflicting UPCs.
+Cancel Merge/Change (PF23):
+Allows a user to cancel a pending merge or item code change, provided the process has not already been partially applied to downstream systems.
+3. User Interface (Screen: MEC030A)
+The program presents a single, dense screen (MEC030A) for data entry and display.
+3.1. Data Fields (Conceptual Grouping)
+The screen contains fields for the following information categories:
+Category	Key Fields	I/O
+Primary Identification	Corporate Item Code, UPC, SMIC Description, Merch Desc, Retail Section, Buyer	I/O
+Classification (SMIC)	Group, Category, Class, Sub-Class, Sub-Sub-Class	I/O
+Classification (Prod)	Production Codes (Group, Cat, Class)	I/O
+Status & Dates	Corporate Status, Status Date, New Date	I/O
+Physical Attributes	Pack (Whse), Desc Size, Inner Pack, Num Size, Size UOM, Whse Weight, Weight UOM	I/O
+Item Attributes	One-Time-Buy, Organic, Healthmark, Display Item Flag, Item Usage, Usage Type, Manufacture Type	I/O
+Packaging & Logistics	Spec Pkg, Pack Type (Receiving), Pkg Shape Cd, Transfer Charge Code	I/O
+Cultural/Seasonal	Seasonal Type, Ethnic Type	I/O
+Vendor Information	Vendor Order Code (VOC), Vendor Conversion Factor	I/O
+Common Coding	Common Code, Common Cost Code, Common Pack, Common Size, Common Desc	I/O
+Tax & Tariff	GST/HST, PST Codes (by province), Tariff Item, Tariff Treatment, Added Charges	I/O
+Specialty/Compliance	Nutri/Envir Indicator, COOL Fields, Bio-Terrorism Ind, HACCP Code, Restricted Drug	I/O
+System Integration	Internet Item, POS Jurisdictional Info, Best Ball Switch, Multi-Dept Billing	I/O
+3.2. Function Keys (PF Keys)
+Key	Action	Target Program / Notes
+CLEAR	End CICS Session	
+ENTER	Process input	
+PF2	Nutritional F/M	Transfers to MEC280 if Nutri/Envir Ind = 'N'.
+PF3	Exit / Return	Returns to the next highest level program or menu.
+PF4	Display Dst Cntrs/ROGs	Transfers to MEC055 to display distribution centers and ROGs for the item.
+PF5	Display Distribution Centers	Transfers to MEC035.
+PF6	Change Corporate Item Code	Initiates the item code change process.
+PF7	Merge Corporate Item Code	Initiates the item merge process.
+PF8	Jurisdictional F/M	Transfers to MECXXX for jurisdictional file maintenance.
+PF9	Setup Distribution Centers	Transfers to MEC140 for users with corporate security.
+PF10	Dst Cntr Info	Transfers to MEC040.
+PF11	Retail Info	Transfers to MEC060.
+PF12	Cancel	Aborts current action. Deletes new item records if in setup mode.
+PF13	Independent Info	Transfers to MEC050.
+PF14	Environmental F/M	Transfers to MEC281 if Nutri/Envir Ind = 'E'.
+PF15	Main Menu	Transfers to the main merchandising menu.
+PF16	Common Codes F/M	Transfers to MEC220.
+PF17	Multiple UPCs	Transfers to MEC070.
+PF18	Display Group Items	Transfers to MEC100.
+PF19	CSC Assignment/Lookup	Transfers to MEC032 (Assign) or MEC034 (Lookup) for CSC management.
+PF20	Brand/Item Type Search	Transfers to SMC020 (Brand) or SMC030 (Item Type) based on search indicator.
+PF21	Assign Display LAC	Assigns a Locally Assigned Code (LAC) UPC to a displayer item.
+PF22	COOP Rate Maintenance	Transfers to WMC400 for CO-OP rate maintenance.
+PF23	Cancel Item Merge/Change	Cancels a pending merge (M) or item code change (C).
+PF24	Copy Item	Copies information from an existing item to a new item.
+4. Data Access and Integration
+MEC030 is heavily integrated with the DB2 database, reading from and writing to a large number of tables.
+4.1. DB2 Tables Accessed
+The program interacts with the following tables (Access: I=Input, O=Output, U=Update, I/O=Input/Update):
+Table Name	Description	Access
+ITMCDS	Item Corporate Descriptive Table	I/O
+ITMCCG	Item Common Code Table	I/O
+ITMCHG	Item Codes Changed Table	I/O
+ITMPOS	Item Point of Sale Table	U
+ITMPRC	Item Price Table	U
+ITMROG	Item Retail Ordering Group Table	U
+ITMURX	Item UPC ROG Cross Reference Table	U
+ITMWDS	Item Warehouse Descriptive Table	U
+SSITMCDS	Item Description Table (SMATCH)	I/O
+SSUSICHG	SMATCH Update Transaction Table	U
+PENADI	Pending Ad Item Table	U
+PENPRC	Pending Item Price Table	U
+FMAUDT	Merchandising F/M Audit File	O
+COPCHG	Item Transaction History for SCOP	I
+ITMPCD	Item Product Class Description Table	I
+ITMXRF	Item UPC Cross Reference Table	I
+BUYOPT	Buyer Options Table	I
+MISDFT	Merchandising F/M Miscellaneous Defaults	I
+OMSECT	Organization Master Section Table	I
+COTAX	Common Provincial Sales Tax Table	I
+COUOMCDS	Common Unit of Measure Codes	I
+COBTLUPC	Common Bottle Deposit Reserved UPCs Table	I
+WMCOPITM	COOP Item Rates	I
+SMBRNDCD	Brand Code and Name Table	I
+SMITMTYP	Item Type Table	I
+SMCMPPRC	Competitor Price and UPC Table	O
+COSHPCDS	Common Shape Code Table	I
+CONATION	Country Code Table	I
+OMSTRDS	Std Retail Dept/Sections for Stores	I
+MEPRDCL2	Product Classification Table	I
+COROGTAB	Common ROG Table	I
+CODSTTAB	Common Distribution Centre Table	I
+SMCMPFAC	Competitor Facility Table	I
+MECOODST	COOL Item Defaults Table	I
+MECOCLAS	COOL Class Table	I/O
+COHACCP	HACCP Header Table	I
+SSSRPKCD	Store Receiving Pack Type Code Table	I
+SSSPPKCD	Item Special Packing Type Code Table	I
+SSETHNCD	Ethnic Item Type Code Table	I
+SSAEASCD	Seasonal Item Type Code Table	I
+SSUPCCSC	UPCS CSC Table	I
+4.2. JCL Tables Accessed
+Table Name	Description	Access
+PLCTBL	Package Lookup Code Table	I
+TCATBL	Transfer Charge Code Table	I
+RACLAS	RACF Security Table	I
+5. Security
+Security is enforced at multiple levels within the MEC030 program using RACF.
+Program-Level Security: Users must have at least READ access to the program resource (ME05) to enter. UPDATE authority is required to make any changes.
+Field-Level Security: Access to modify certain sensitive fields is controlled by discrete RACF profiles. These include:
+Average Sales (ME.AVG.SALES)
+CO-OP Information (ME.COOP.INFO)
+Pack/Warehouse and Vendor Conversion Factor (ME.PACK.WHSE, ME.VND.CONV)
+SMIC fields (ME.SMIC)
+Item Type (ME.ITM.TYP)
+Functional Security:
+Performing a Corporate Item Code Change or Merge (PF6, PF7, PF23) requires specific authority (ME.CORPCD.CHG.MRG).
+Changing the Buyer Number requires authority to the specific buyer profile (MEBUYERxx).
